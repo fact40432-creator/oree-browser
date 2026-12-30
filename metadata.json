@@ -1,0 +1,6 @@
+{
+  "name": "Oree Browser",
+  "description": "A native, distraction-free web browser built for focused work with spatial workspaces, split view, and zero-latency navigation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

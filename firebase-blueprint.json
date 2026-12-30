@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "AppRelease": {
+      "title": "AppRelease",
+      "description": "Published mobile APK or app channel metadata used by the download page and Android auto-update endpoint.",
+      "type": "object",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "description": "Channel identifier such as android-latest.",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "version": {
+          "type": "string",
+          "description": "Semantic version string shown to users and apps.",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9.\\- ]*)?$"
+        },
+        "versionCode": {
+          "type": "integer",
+          "description": "Monotonic integer build number compared by Android updater."
+        },
+        "minSupportedVersionCode": {
+          "type": "integer",
+          "description": "Minimum allowed build code before forcing an update prompt."
+        },
+        "mandatory": {
+          "type": "boolean",
+          "description": "Whether the Android app must force users onto this build."
+        },
+        "apkUrl": {
+          "type": "string",
+          "description": "Direct HTTPS download URL (e.g. GitHub Releases or Cloudflare R2).",
+          "minLength": 12,
+          "maxLength": 500,
+          "pattern": "^https://[^\\s]+$"
+        },
+        "sizeLabel": {
+          "type": "string",
+          "description": "Human-readable APK size such as 18.4 MB.",
+          "minLength": 3,
+          "maxLength": 32
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Android APK filename or store package identifier.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "sha256": {
+          "type": "string",
+          "description": "64-character SHA-256 hex digest of the APK.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "changelog": {
+          "type": "string",
+          "description": "Release summary shown on the website and update dialog.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Admin UID that published the release.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the channel record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the release was last updated."
+        }
+      },
+      "required": [
+        "channelId",
+        "version",
+        "versionCode",
+        "minSupportedVersionCode",
+        "mandatory",
+        "apkUrl",
+        "sizeLabel",
+        "packageName",
+        "sha256",
+        "changelog",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in user profile and mobile OS preference. Private PII restricted to owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in Account card.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "preferredOs": {
+          "type": "string",
+          "enum": ["android", "ios"],
+          "description": "User's chosen mobile platform."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "preferredOs", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Server-provisioned admin marker document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid"]
+    },
+    "ConnectionCheck": {
+      "title": "ConnectionCheck",
+      "description": "Read-only startup connection probe document.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "firestore": {
+    "/app_releases/{channelId}": {
+      "schema": { "$ref": "#/entities/AppRelease" },
+      "description": "Publicly readable latest APK release channel documents; writable only by verified admins."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and OS preferences; readable/writable strictly by owner."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Read-only admin registry documents."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionCheck" },
+      "description": "Startup Firestore connection check endpoint."
+    }
+  }
+}

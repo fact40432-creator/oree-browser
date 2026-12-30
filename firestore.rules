@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        (request.auth.token.email == 'fact40432@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAppRelease(data, channelId) {
+      return data.channelId is string
+        && data.channelId == channelId
+        && data.channelId.size() >= 3
+        && data.channelId.size() <= 40
+        && data.channelId.matches('^[a-z0-9\\-]+$')
+        && data.version is string
+        && data.version.size() >= 5
+        && data.version.size() <= 32
+        && data.version.matches('^[0-9]+\\.[0-9]+\\.[0-9]+([a-zA-Z0-9.\\- ]*)?$')
+        && data.versionCode is int
+        && data.versionCode >= 1
+        && data.versionCode <= 999999
+        && data.minSupportedVersionCode is int
+        && data.minSupportedVersionCode >= 1
+        && data.minSupportedVersionCode <= data.versionCode
+        && data.mandatory is bool
+        && data.apkUrl is string
+        && data.apkUrl.size() >= 12
+        && data.apkUrl.size() <= 500
+        && data.apkUrl.matches('^https://[^\\s]+$')
+        && data.sizeLabel is string
+        && data.sizeLabel.size() >= 3
+        && data.sizeLabel.size() <= 32
+        && data.packageName is string
+        && data.packageName.size() >= 3
+        && data.packageName.size() <= 120
+        && data.sha256 is string
+        && data.sha256.size() == 64
+        && data.sha256.matches('^[a-fA-F0-9]{64}$')
+        && data.changelog is string
+        && data.changelog.size() >= 1
+        && data.changelog.size() <= 600
+        && data.updatedByUid is string
+        && data.updatedByUid == request.auth.uid
+        && data.updatedByUid.size() >= 1
+        && data.updatedByUid.size() <= 128
+        && data.updatedByUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.email == request.auth.token.email
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && data.preferredOs is string
+        && (data.preferredOs == 'android' || data.preferredOs == 'ios')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /app_releases/{channelId} {
+      allow get: if isValidId(channelId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(channelId)
+        && incoming().keys().hasAll([
+          'channelId', 'version', 'versionCode', 'minSupportedVersionCode',
+          'mandatory', 'apkUrl', 'sizeLabel', 'packageName', 'sha256',
+          'changelog', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'channelId', 'version', 'versionCode', 'minSupportedVersionCode',
+          'mandatory', 'apkUrl', 'sizeLabel', 'packageName', 'sha256',
+          'changelog', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidAppRelease(incoming(), channelId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(channelId)
+        && isValidAppRelease(incoming(), channelId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'version', 'versionCode', 'minSupportedVersionCode', 'mandatory',
+          'apkUrl', 'sizeLabel', 'packageName', 'sha256', 'changelog',
+          'updatedByUid', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'preferredOs', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'preferredOs', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredOs', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+  }
+}

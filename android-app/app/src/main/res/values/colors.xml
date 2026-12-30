@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oree_obsidian">#0B0D09</color>
+    <color name="oree_surface">#151912</color>
+    <color name="oree_border">#242A1E</color>
+    <color name="oree_lime">#AAFF00</color>
+    <color name="oree_text">#F2F5EC</color>
+    <color name="oree_muted">#98A18D</color>
+</resources>
