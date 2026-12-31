@@ -247,7 +247,7 @@ export function ProSubscriptionSection({
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#8FD600] bg-[#AAFF00] px-5 text-sm font-semibold text-[#0B0D09] transition-opacity hover:opacity-90 dark:border-transparent"
                 >
-                  <span>Proceed to Stripe Checkout</span>
+                  <span>Proceed to Secure Checkout</span>
                   <ExternalLink className="h-4 w-4" aria-hidden="true" />
                 </a>
               ) : (
@@ -261,7 +261,7 @@ export function ProSubscriptionSection({
                   <span>
                     {checkoutBusy
                       ? 'Preparing checkout...'
-                      : `Subscribe with Stripe (${billingCycle === 'yearly' ? '$10/yr' : '$1/mo'})`}
+                      : `Unlock Oree Pro (${billingCycle === 'yearly' ? '$10/yr' : '$1/mo'})`}
                   </span>
                 </button>
               )}

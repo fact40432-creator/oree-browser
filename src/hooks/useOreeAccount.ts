@@ -30,6 +30,8 @@ import {
 import type { MobileOS } from '../utils/mobileState';
 
 export interface SubscriptionStatusState {
+  paymentConfigured: boolean;
+  paymentProvider: 'lemonsqueezy' | 'stripe' | 'none';
   stripeConfigured: boolean;
   plan: 'free' | 'pro';
   billingCycle: 'monthly' | 'yearly' | null;
@@ -39,6 +41,8 @@ export interface SubscriptionStatusState {
 }
 
 const DEFAULT_SUBSCRIPTION: SubscriptionStatusState = {
+  paymentConfigured: false,
+  paymentProvider: 'none',
   stripeConfigured: false,
   plan: 'free',
   billingCycle: null,
@@ -153,6 +157,8 @@ export function useOreeAccount(preferredOs: MobileOS) {
           window.history.replaceState({}, '', `${window.location.pathname}#pro`);
           return;
         }
+      } else if (checkoutStatus === 'success' && params.get('provider') === 'lemonsqueezy') {
+        window.history.replaceState({}, '', `${window.location.pathname}#pro`);
       }
 
       const res = await fetch('/api/subscription/status', {
@@ -163,6 +169,8 @@ export function useOreeAccount(preferredOs: MobileOS) {
       if (res.ok) {
         const data = (await res.json()) as SubscriptionStatusState;
         setSubscription({
+          paymentConfigured: Boolean(data.paymentConfigured),
+          paymentProvider: data.paymentProvider ?? 'none',
           stripeConfigured: Boolean(data.stripeConfigured),
           plan: data.plan === 'pro' ? 'pro' : 'free',
           billingCycle: data.billingCycle ?? null,

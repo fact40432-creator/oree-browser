@@ -8,6 +8,11 @@ import { getApp, getApps, initializeApp as initializeAdminApp } from 'firebase-a
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import Stripe from 'stripe';
 import {
+  extractLemonWebhookGrant,
+  verifyLemonSqueezySignature,
+  type PaymentProvider,
+} from './src/utils/paymentGateway.ts';
+import {
   ADMIN_EMAIL,
   checkAndroidUpdateStatus,
   DEFAULT_ANDROID_RELEASE,
@@ -38,9 +43,24 @@ const adminApp = getApps().length
   : initializeAdminApp({ projectId: firebaseConfig.projectId });
 const adminAuth = getAdminAuth(adminApp);
 
+const lemonApiKey = process.env.LEMONSQUEEZY_API_KEY?.trim() || '';
+const lemonStoreId = process.env.LEMONSQUEEZY_STORE_ID?.trim() || '';
+const lemonVariantMonthly = process.env.LEMONSQUEEZY_VARIANT_ID_MONTHLY?.trim() || '';
+const lemonVariantYearly = process.env.LEMONSQUEEZY_VARIANT_ID_YEARLY?.trim() || '';
+const lemonWebhookSecret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET?.trim() || '';
+const lemonConfigured = Boolean(
+  lemonApiKey && lemonStoreId && (lemonVariantMonthly || lemonVariantYearly)
+);
+
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim() || '';
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim() || '';
 const stripe = stripeSecretKey ? new Stripe(stripeSecretKey) : null;
+
+const activePaymentProvider: PaymentProvider = lemonConfigured
+  ? 'lemonsqueezy'
+  : stripe
+    ? 'stripe'
+    : 'none';
 
 // Process-scoped HMAC key fallback when OREE_LICENSE_SIGNING_SECRET is unset
 const LICENSE_SECRET =
@@ -54,6 +74,7 @@ interface VerifiedSubscription {
   status: 'active';
   expiresAt: string;
   licenseKey: string;
+  providerSubscriptionId?: string;
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
 }
@@ -166,12 +187,76 @@ function resolveTrustedOrigin(req: Request): string {
   return `${proto}://${cleanHost}`;
 }
 
-async function findStripeActiveSubscription(
+async function findLemonSqueezyActiveSubscription(
+  uid: string,
+  email: string
+): Promise<VerifiedSubscription | null> {
+  if (!lemonApiKey || !email) return null;
+
+  try {
+    const url = `https://api.lemonsqueezy.com/v1/subscriptions?filter[user_email]=${encodeURIComponent(
+      email
+    )}`;
+    const res = await fetch(url, {
+      headers: {
+        Accept: 'application/vnd.api+json',
+        Authorization: `Bearer ${lemonApiKey}`,
+      },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return null;
+
+    const json = (await res.json()) as {
+      data?: Array<{
+        id: string;
+        attributes?: {
+          status?: string;
+          variant_id?: number | string;
+          renews_at?: string;
+        };
+      }>;
+    };
+
+    const active = json.data?.find(
+      (item) => item.attributes?.status === 'active' || item.attributes?.status === 'on_trial'
+    );
+    if (!active) return null;
+
+    const variantIdStr = String(active.attributes?.variant_id || '');
+    const billingCycle = variantIdStr === lemonVariantYearly ? 'yearly' : 'monthly';
+    const expiresAt =
+      active.attributes?.renews_at ||
+      new Date(Date.now() + (billingCycle === 'yearly' ? 365 : 30) * 86400 * 1000).toISOString();
+
+    const record: VerifiedSubscription = {
+      uid,
+      email,
+      plan: 'pro',
+      billingCycle,
+      status: 'active',
+      expiresAt,
+      licenseKey: buildLicenseKey(uid, billingCycle),
+      providerSubscriptionId: active.id,
+    };
+    verifiedSubscriptions.set(uid, record);
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+async function findActiveSubscription(
   uid: string,
   email: string
 ): Promise<VerifiedSubscription | null> {
   const cached = verifiedSubscriptions.get(uid);
   if (cached) return cached;
+
+  if (lemonConfigured) {
+    const lemonSub = await findLemonSqueezyActiveSubscription(uid, email);
+    if (lemonSub) return lemonSub;
+  }
+
   if (!stripe || !email) return null;
 
   try {
@@ -215,6 +300,57 @@ async function findStripeActiveSubscription(
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+
+  // Lemon Squeezy webhook requires raw body BEFORE express.json()
+  app.post(
+    '/api/webhooks/lemonsqueezy',
+    express.raw({ type: 'application/json' }),
+    (req: Request, res: Response) => {
+      if (!lemonWebhookSecret) {
+        res.status(503).json({ error: 'Lemon Squeezy webhooks are not configured.' });
+        return;
+      }
+
+      const sig = req.headers['x-signature'];
+      const signatureStr = typeof sig === 'string' ? sig : undefined;
+      if (!verifyLemonSqueezySignature(req.body as Buffer, signatureStr, lemonWebhookSecret)) {
+        res.status(400).json({ error: 'Invalid Lemon Squeezy signature.' });
+        return;
+      }
+
+      try {
+        const payload = JSON.parse((req.body as Buffer).toString('utf8'));
+        const grant = extractLemonWebhookGrant(payload);
+        if (grant.action === 'activate' && grant.uid) {
+          const durationDays = grant.plan === 'yearly' ? 365 : 30;
+          verifiedSubscriptions.set(grant.uid, {
+            uid: grant.uid,
+            email: grant.email,
+            plan: 'pro',
+            billingCycle: grant.plan,
+            status: 'active',
+            expiresAt: new Date(Date.now() + durationDays * 86400 * 1000).toISOString(),
+            licenseKey: buildLicenseKey(grant.uid, grant.plan),
+            providerSubscriptionId: grant.subscriptionId,
+          });
+        } else if (grant.action === 'deactivate') {
+          for (const [uid, record] of verifiedSubscriptions.entries()) {
+            if (
+              (grant.uid && uid === grant.uid) ||
+              (grant.subscriptionId && record.providerSubscriptionId === grant.subscriptionId)
+            ) {
+              verifiedSubscriptions.delete(uid);
+            }
+          }
+        }
+      } catch {
+        res.status(400).json({ error: 'Malformed Lemon Squeezy webhook payload.' });
+        return;
+      }
+
+      res.json({ received: true });
+    }
+  );
 
   // Stripe webhook requires raw body BEFORE express.json()
   app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), (req: Request, res: Response) => {
@@ -272,7 +408,12 @@ async function startServer() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true, stripeConfigured: Boolean(stripe) });
+    res.json({
+      ok: true,
+      paymentProvider: activePaymentProvider,
+      paymentConfigured: activePaymentProvider !== 'none',
+      stripeConfigured: Boolean(stripe),
+    });
   });
 
   // Public Android app auto-update feed (/version.json and /api/app-update)
@@ -298,7 +439,7 @@ async function startServer() {
       return;
     }
 
-    const active = await findStripeActiveSubscription(caller.uid, caller.email);
+    const active = await findActiveSubscription(caller.uid, caller.email);
     const isAdmin = caller.email === ADMIN_EMAIL && caller.emailVerified;
 
     if (active) {
@@ -307,6 +448,8 @@ async function startServer() {
         uid: caller.uid,
         email: caller.email,
         isAdmin,
+        paymentProvider: activePaymentProvider,
+        paymentConfigured: activePaymentProvider !== 'none',
         stripeConfigured: Boolean(stripe),
         plan: 'pro',
         billingCycle: active.billingCycle,
@@ -322,6 +465,8 @@ async function startServer() {
       uid: caller.uid,
       email: caller.email,
       isAdmin,
+      paymentProvider: activePaymentProvider,
+      paymentConfigured: activePaymentProvider !== 'none',
       stripeConfigured: Boolean(stripe),
       plan: 'free',
       billingCycle: null,
@@ -339,19 +484,84 @@ async function startServer() {
     }
 
     const plan = req.body?.plan === 'yearly' ? 'yearly' : 'monthly';
+    const origin = resolveTrustedOrigin(req);
+
+    if (lemonConfigured) {
+      const variantId =
+        plan === 'yearly'
+          ? lemonVariantYearly || lemonVariantMonthly
+          : lemonVariantMonthly || lemonVariantYearly;
+
+      try {
+        const lemonRes = await fetch('https://api.lemonsqueezy.com/v1/checkouts', {
+          method: 'POST',
+          headers: {
+            Accept: 'application/vnd.api+json',
+            'Content-Type': 'application/vnd.api+json',
+            Authorization: `Bearer ${lemonApiKey}`,
+          },
+          body: JSON.stringify({
+            data: {
+              type: 'checkouts',
+              attributes: {
+                product_options: {
+                  redirect_url: `${origin}/?checkout=success&provider=lemonsqueezy#pro`,
+                },
+                checkout_data: {
+                  email: caller.email || undefined,
+                  custom: {
+                    uid: caller.uid,
+                    plan,
+                  },
+                },
+              },
+              relationships: {
+                store: {
+                  data: { type: 'stores', id: lemonStoreId },
+                },
+                variant: {
+                  data: { type: 'variants', id: variantId },
+                },
+              },
+            },
+          }),
+          signal: AbortSignal.timeout(6000),
+        });
+
+        const lemonJson = (await lemonRes.json()) as {
+          data?: { id?: string; attributes?: { url?: string } };
+        };
+        const checkoutUrl = lemonJson.data?.attributes?.url;
+        if (!lemonRes.ok || !checkoutUrl) {
+          res.status(502).json({ error: 'Unable to create Lemon Squeezy checkout session.' });
+          return;
+        }
+
+        res.json({
+          configured: true,
+          paymentProvider: 'lemonsqueezy',
+          sessionId: lemonJson.data?.id || 'lemon-checkout',
+          url: checkoutUrl,
+        });
+        return;
+      } catch {
+        res.status(502).json({ error: 'Unable to reach Lemon Squeezy checkout.' });
+        return;
+      }
+    }
 
     if (!stripe) {
       res.json({
         configured: false,
+        paymentProvider: 'none',
         stripeConfigured: false,
         message:
-          'Stripe is not configured yet. Add STRIPE_SECRET_KEY (and optional STRIPE_WEBHOOK_SECRET) in AI Studio Secrets to accept real card/Apple Pay/Google Pay subscriptions.',
+          'Payments are not configured yet. Add LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID, and your $1/$10 Variant IDs in Secrets to receive global card payouts directly to your Pakistani bank or Payoneer.',
       });
       return;
     }
 
     try {
-      const origin = resolveTrustedOrigin(req);
       const configuredPriceId =
         plan === 'yearly'
           ? process.env.STRIPE_PRICE_ID_YEARLY?.trim()
@@ -390,12 +600,13 @@ async function startServer() {
 
       res.json({
         configured: true,
+        paymentProvider: 'stripe',
         stripeConfigured: true,
         sessionId: session.id,
         url: session.url,
       });
     } catch {
-      res.status(502).json({ error: 'Unable to create Stripe Checkout session.' });
+      res.status(502).json({ error: 'Unable to create checkout session.' });
     }
   });
 
@@ -413,7 +624,7 @@ async function startServer() {
     }
 
     if (!stripe) {
-      res.status(503).json({ error: 'Stripe is not configured.' });
+      res.status(503).json({ error: 'Stripe verification is not enabled.' });
       return;
     }
 
@@ -446,6 +657,8 @@ async function startServer() {
         uid: caller.uid,
         email: caller.email,
         isAdmin: caller.email === ADMIN_EMAIL && caller.emailVerified,
+        paymentProvider: 'stripe',
+        paymentConfigured: true,
         stripeConfigured: true,
         plan: 'pro',
         billingCycle: record.billingCycle,

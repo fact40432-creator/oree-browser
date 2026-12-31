@@ -365,7 +365,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Unlock Oree Pro Performance")
-            .setMessage("Paste your Pro license key from the Oree website after subscribing ($1/mo or $10/yr).")
+            .setMessage("Paste your Pro license key from the Oree website after subscribing (\$1/mo or \$10/yr).")
             .setView(input)
             .setPositiveButton("Activate") { _, _ ->
                 val entered = input.text.toString().trim().uppercase()

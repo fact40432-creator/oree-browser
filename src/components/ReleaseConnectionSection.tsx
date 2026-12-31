@@ -123,8 +123,8 @@ export function ReleaseConnectionSection({
           </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-[#42493A] dark:text-[#B4BCA9]">
             Store your signed APK for free on GitHub Releases or Cloudflare R2, let your Android
-            app poll <code className="font-mono text-xs">/version.json</code> for updates, and collect
-            subscriptions with zero monthly gateway fees via Stripe.
+            app poll <code className="font-mono text-xs">/version.json</code> for updates, and
+            receive subscription payouts to your Bank or Payoneer via Lemon Squeezy.
           </p>
         </div>
 
@@ -159,15 +159,15 @@ export function ReleaseConnectionSection({
 
           <div className="rounded-2xl border border-[#DDE2D5] bg-white p-5 dark:border-[#242A1E] dark:bg-[#151912]">
             <span className="font-mono text-xs font-semibold text-[#496E00] dark:text-[#AAFF00]">
-              03 · Pay-Per-Sale Only
+              03 · Direct Bank / Payoneer
             </span>
             <h3 className="font-display mt-2 text-base font-semibold text-[#11140E] dark:text-[#F2F5EC]">
-              Stripe Subscriptions
+              Lemon Squeezy Payouts
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[#525A49] dark:text-[#98A18D]">
-              No Play Store 15-30% cut or monthly fee. Users pay on the web via Stripe Checkout and
-              receive an <code className="font-mono">OREE-PRO</code> key tied to their Google
-              account.
+              Accept global Visa/Mastercard &amp; Apple Pay ($1/mo or $10/yr) and withdraw straight
+              to your Pakistani Bank or Payoneer, issuing an{' '}
+              <code className="font-mono">OREE-PRO</code> key automatically.
             </p>
           </div>
         </div>

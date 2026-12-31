@@ -37,7 +37,7 @@ jobs:
 
       - name: Build installable Android APK
         working-directory: android-app
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Package APK and compute SHA-256
         id: pkg
