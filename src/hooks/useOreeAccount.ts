@@ -28,10 +28,11 @@ import {
   type AndroidReleaseManifest,
 } from '../utils/releaseManifest';
 import type { MobileOS } from '../utils/mobileState';
+import type { ProBillingCycle, ProPlatform } from '../utils/proPricing';
 
 export interface SubscriptionStatusState {
   paymentConfigured: boolean;
-  paymentProvider: 'lemonsqueezy' | 'stripe' | 'none';
+  paymentProvider: 'safepay' | 'paddle' | 'lemonsqueezy' | 'stripe' | 'none';
   stripeConfigured: boolean;
   plan: 'free' | 'pro';
   billingCycle: 'monthly' | 'yearly' | null;
@@ -157,7 +158,12 @@ export function useOreeAccount(preferredOs: MobileOS) {
           window.history.replaceState({}, '', `${window.location.pathname}#pro`);
           return;
         }
-      } else if (checkoutStatus === 'success' && params.get('provider') === 'lemonsqueezy') {
+      } else if (
+        checkoutStatus === 'success' &&
+        (params.get('provider') === 'lemonsqueezy' ||
+          params.get('provider') === 'safepay' ||
+          params.get('provider') === 'paddle')
+      ) {
         window.history.replaceState({}, '', `${window.location.pathname}#pro`);
       }
 
@@ -268,7 +274,11 @@ export function useOreeAccount(preferredOs: MobileOS) {
     }
   }
 
-  async function startProCheckout(plan: 'monthly' | 'yearly'): Promise<{
+  async function startProCheckout(
+    plan: ProBillingCycle,
+    platform: ProPlatform = 'android',
+    countryCode: string = 'US'
+  ): Promise<{
     configured: boolean;
     checkoutUrl?: string;
     message?: string;
@@ -284,7 +294,7 @@ export function useOreeAccount(preferredOs: MobileOS) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${idToken}`,
       },
-      body: JSON.stringify({ plan }),
+      body: JSON.stringify({ plan, platform, countryCode }),
     });
 
     const data = (await res.json()) as {

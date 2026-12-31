@@ -1,0 +1,75 @@
+name: Build Oree iOS App
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'ios-app/**'
+      - '.github/workflows/build-ios-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios-app
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app bundle
+        run: |
+          xcodebuild \
+            -project ios-app/OreeBrowser.xcodeproj \
+            -scheme OreeBrowser \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios-app/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA and compute SHA-256
+        id: pkg
+        run: |
+          APP_SRC="ios-app/build/Build/Products/Release-iphoneos/OreeBrowser.app"
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R "$APP_SRC" Payload/OreeBrowser.app
+          IPA_OUT="Oree-iOS-1.4.2-unsigned.ipa"
+          zip -qry "$IPA_OUT" Payload
+          SHA=$(shasum -a 256 "$IPA_OUT" | awk '{print $1}')
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "### Oree Browser iOS Build" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **File:** \`$IPA_OUT\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **SHA-256:** \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload iOS IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Oree-iOS-1.4.2-unsigned-ipa
+          path: Oree-iOS-1.4.2-unsigned.ipa
+
+      - name: Publish iOS IPA to GitHub Release v1.4.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.4.2"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "Oree-iOS-1.4.2-unsigned.ipa" --clobber
+          else
+            gh release create "$TAG" "Oree-iOS-1.4.2-unsigned.ipa" \
+              --title "Oree Browser $TAG" \
+              --notes "Unsigned Apple iOS IPA built automatically from ios-app/. SHA-256: ${{ steps.pkg.outputs.sha256 }}"
+          fi

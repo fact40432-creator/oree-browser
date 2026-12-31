@@ -102,7 +102,7 @@ export function MobilePhonePreview({
       <div className="border-b border-[#D7DDD0] bg-[#E5E9DD] px-3.5 pt-3 pb-2.5 dark:border-[#242A1E] dark:bg-[#151912]">
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-[11px] font-medium text-[#525A49] dark:text-[#98A18D]">
-            {state.os === 'android' ? 'Android 14 · Oree' : 'iOS · Coming Soon'}
+            {state.os === 'android' ? 'Android 14 · Oree' : 'iOS 17 · Oree SwiftUI'}
           </span>
 
           <div className="flex items-center gap-1.5">
@@ -178,7 +178,10 @@ export function MobilePhonePreview({
 
       {/* Main Mobile Screen Content */}
       <div className="relative flex min-h-[330px] flex-col justify-between bg-white p-5 transition-colors duration-200 dark:bg-[#151912]">
-        <div>
+        <div
+          key={`${state.activeSpaceId}-${activeTab.id}-${state.readerMode ? 'r' : 'w'}`}
+          className="oree-tab-snap"
+        >
           <div className="flex items-center justify-between gap-2 text-xs text-[#525A49] dark:text-[#98A18D]">
             <span className="font-medium">{activeTab.domain}</span>
             <span className="font-mono tabular-nums">

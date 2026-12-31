@@ -109,10 +109,10 @@ export const MOBILE_FEATURES: MobileFeatureItem[] = [
   },
   {
     index: '02.',
-    title: '18.4 MB Lightweight Install',
+    title: '5.6 MB Lightweight Install',
     description:
       'Launches fast on every phone without bloated background services or heavy battery drain.',
-    metric: '140ms cold start · 42 MB storage',
+    metric: '140ms cold start · 24 MB storage',
   },
   {
     index: '03.',
@@ -132,18 +132,11 @@ export const MOBILE_FEATURES: MobileFeatureItem[] = [
 
 export const MOBILE_CHANGELOG = [
   {
-    version: '1.4.3',
-    date: 'December 2026',
-    title: 'Floating Video Downloader Popup',
-    notes:
-      'Automatically detects playing HTML5 MP4 and WebM videos in Android WebView and surfaces a one-tap Download popup directly above the thumb bar.',
-  },
-  {
     version: '1.4.2',
     date: 'December 2026',
-    title: 'One-Handed Bottom Sheet & Reader Reflow',
+    title: 'Floating Video Downloader Popup & Thumb Bar',
     notes:
-      'Added pull-up tab switcher with instant search, faster Android APK cold startup, and crisp #AAFF00 high-contrast Daylight and Obsidian themes.',
+      'Automatically detects playing HTML5 MP4 and WebM videos in Android WebView with a one-tap Download popup, pull-up tab switcher, and #AAFF00 Daylight/Obsidian themes.',
   },
   {
     version: '1.4.0',

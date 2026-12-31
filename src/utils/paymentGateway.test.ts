@@ -17,7 +17,7 @@ test('extractLemonWebhookGrant activates Oree Pro for paid events and deactivate
   const activate = extractLemonWebhookGrant({
     meta: {
       event_name: 'subscription_payment_success',
-      custom_data: { uid: 'user-abc', plan: 'yearly' },
+      custom_data: { uid: 'user-abc', plan: 'yearly', platform: 'apple' },
     },
     data: {
       id: 'sub_99',
@@ -28,6 +28,7 @@ test('extractLemonWebhookGrant activates Oree Pro for paid events and deactivate
   assert.equal(activate.action, 'activate');
   assert.equal(activate.uid, 'user-abc');
   assert.equal(activate.plan, 'yearly');
+  assert.equal(activate.platform, 'apple');
   assert.equal(activate.email, 'buyer@example.com');
 
   const expire = extractLemonWebhookGrant({

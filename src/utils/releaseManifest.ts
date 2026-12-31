@@ -47,13 +47,14 @@ export const DEFAULT_ANDROID_RELEASE: AndroidReleaseManifest = {
   versionCode: 142,
   minSupportedVersionCode: 120,
   mandatory: false,
-  apkUrl: 'https://github.com/oree-browser/mobile/releases/download/v1.4.2/Oree-Mobile-1.4.2-universal.apk',
-  sizeLabel: '18.4 MB',
-  packageName: 'Oree-Mobile-1.4.2-universal.apk',
-  sha256: '7c4e9a1b82f03d5c6e140a9f2b8d7e6c5a3f1e9082d4b6c7a8e9f0123456cdef',
+  apkUrl:
+    'https://github.com/fact40432-creator/oree-browser/releases/download/v1.4.2/Oree-Mobile-1.4.2.apk',
+  sizeLabel: '5.6 MB',
+  packageName: 'Oree-Mobile-1.4.2.apk',
+  sha256: 'b45acd120f5dc938c922e91250e92e4a10a2b18435f59973f295c9792eb2fd1a',
   changelog:
-    'Added pull-up tab switcher with instant search, faster Android APK cold startup, and #AAFF00 Daylight and Obsidian themes.',
-  updatedAt: '2026-12-20T00:00:00.000Z',
+    'Includes Floating Video Downloader Popup, one-handed bottom thumb bar, Color-Matched Spaces, and #AAFF00 Daylight and Obsidian themes.',
+  updatedAt: '2026-12-31T12:50:17.000Z',
 };
 
 export function isSafeHttpsUrl(rawUrl: string): boolean {

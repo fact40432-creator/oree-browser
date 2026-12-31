@@ -123,8 +123,9 @@ export function ReleaseConnectionSection({
           </h2>
           <p className="mt-2.5 text-sm leading-relaxed text-[#42493A] dark:text-[#B4BCA9]">
             Store your signed APK for free on GitHub Releases or Cloudflare R2, let your Android
-            app poll <code className="font-mono text-xs">/version.json</code> for updates, and
-            receive subscription payouts to your Bank or Payoneer via Lemon Squeezy.
+            app poll <code className="font-mono text-xs">/version.json</code> for updates, and route
+            subscriptions automatically by country: Safepay for Pakistan (PKR) and Paddle worldwide
+            (USD).
           </p>
         </div>
 
@@ -159,14 +160,14 @@ export function ReleaseConnectionSection({
 
           <div className="rounded-2xl border border-[#DDE2D5] bg-white p-5 dark:border-[#242A1E] dark:bg-[#151912]">
             <span className="font-mono text-xs font-semibold text-[#496E00] dark:text-[#AAFF00]">
-              03 · Direct Bank / Payoneer
+              03 · Country-Based Payouts
             </span>
             <h3 className="font-display mt-2 text-base font-semibold text-[#11140E] dark:text-[#F2F5EC]">
-              Lemon Squeezy Payouts
+              Safepay &amp; Paddle Routing
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[#525A49] dark:text-[#98A18D]">
-              Accept global Visa/Mastercard &amp; Apple Pay ($1/mo or $10/yr) and withdraw straight
-              to your Pakistani Bank or Payoneer, issuing an{' '}
+              Pakistan pays in PKR via Safepay (JazzCash, Easypaisa, Raast &amp; local cards).
+              Global users pay in USD via Paddle (Visa, Mastercard, Apple Pay), issuing an{' '}
               <code className="font-mono">OREE-PRO</code> key automatically.
             </p>
           </div>

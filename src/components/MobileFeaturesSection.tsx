@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download, Shield } from 'lucide-react';
+import privacyPrismImg from '../assets/images/oree_privacy_prism_1798568997984.jpg';
 import { MOBILE_CHANGELOG, MOBILE_FEATURES } from '../data/oreeMobileContent';
 
 export function MobileFeaturesSection() {
@@ -48,7 +49,7 @@ export function MobileFeaturesSection() {
             <p className="mt-2 text-sm leading-relaxed text-[#42493A] dark:text-[#B4BCA9]">
               Whenever a supported HTML5 video starts playing, Oree automatically pops up a clean
               Download card right above your thumb bar so you can save MP4 and WebM clips directly to
-              Android Downloads in one tap.
+              Android Downloads or Apple iOS Files in one tap.
             </p>
           </div>
           <div className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#8FD600] bg-[#F6F7F2] px-4 py-2.5 font-mono text-xs font-semibold text-[#11140E] dark:border-[#AAFF00]/40 dark:bg-[#0B0D09] dark:text-[#AAFF00]">
@@ -63,7 +64,7 @@ export function MobileFeaturesSection() {
         <div className="relative min-h-[220px] bg-[#E5E9DD] lg:col-span-5 dark:bg-[#11140E]">
           {!prismImgError ? (
             <img
-              src="/src/assets/images/oree_privacy_prism_1798568997984.jpg"
+              src={privacyPrismImg}
               alt="Matte graphite cylinder and clear optical prism symbolizing Oree Mobile's local-first privacy architecture"
               referrerPolicy="no-referrer"
               onError={() => setPrismImgError(true)}
@@ -94,7 +95,7 @@ export function MobileFeaturesSection() {
           <div className="mt-6 grid grid-cols-3 gap-4 border-t border-[#DDE2D5] pt-5 dark:border-[#242A1E]">
             <div>
               <div className="font-display font-mono text-lg font-semibold text-[#11140E] tabular-nums sm:text-2xl dark:text-[#AAFF00]">
-                18.4 MB
+                5.6 MB
               </div>
               <div className="mt-0.5 text-xs text-[#525A49] dark:text-[#98A18D]">
                 Android APK size

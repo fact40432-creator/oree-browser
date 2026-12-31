@@ -12,10 +12,10 @@ interface TopBarProps {
 
 const NAV_LINKS = [
   { href: '#preview', label: 'Preview' },
+  { href: '#speed', label: 'Speed' },
   { href: '#features', label: 'Features' },
   { href: '#download', label: 'Download' },
   { href: '#pro', label: 'Pro' },
-  { href: '#connect', label: 'Updates & APK' },
 ];
 
 export function TopBar({ accentHex, user, authBusy, onSignIn, onSignOut }: TopBarProps) {

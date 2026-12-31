@@ -10,8 +10,16 @@ import Stripe from 'stripe';
 import {
   extractLemonWebhookGrant,
   verifyLemonSqueezySignature,
+  verifyPaddleSignature,
+  verifySafepaySignature,
   type PaymentProvider,
 } from './src/utils/paymentGateway.ts';
+import {
+  normalizeCountryCode,
+  selectPaymentRoute,
+  type ConfiguredPaymentProviders,
+} from './src/utils/paymentRouting.ts';
+import { getProPricing, normalizeProPlatform } from './src/utils/proPricing.ts';
 import {
   ADMIN_EMAIL,
   checkAndroidUpdateStatus,
@@ -43,24 +51,59 @@ const adminApp = getApps().length
   : initializeAdminApp({ projectId: firebaseConfig.projectId });
 const adminAuth = getAdminAuth(adminApp);
 
+const safepayApiKey = process.env.SAFEPAY_API_KEY?.trim() || '';
+const safepaySecretKey = process.env.SAFEPAY_SECRET_KEY?.trim() || '';
+const safepayWebhookSecret = process.env.SAFEPAY_WEBHOOK_SECRET?.trim() || '';
+const safepayEnv =
+  process.env.SAFEPAY_ENVIRONMENT?.trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'production';
+const safepayConfigured = Boolean(safepayApiKey && safepaySecretKey);
+
+const paddleApiKey = process.env.PADDLE_API_KEY?.trim() || '';
+const paddleWebhookSecret = process.env.PADDLE_WEBHOOK_SECRET?.trim() || '';
+const paddlePriceMonthly = process.env.PADDLE_PRICE_ID_MONTHLY?.trim() || '';
+const paddlePriceYearly = process.env.PADDLE_PRICE_ID_YEARLY?.trim() || '';
+const paddlePriceAppleMonthly = process.env.PADDLE_PRICE_ID_APPLE_MONTHLY?.trim() || '';
+const paddlePriceAppleYearly = process.env.PADDLE_PRICE_ID_APPLE_YEARLY?.trim() || '';
+const paddleEnv =
+  process.env.PADDLE_ENVIRONMENT?.trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'production';
+const paddleConfigured = Boolean(
+  paddleApiKey &&
+    (paddlePriceMonthly || paddlePriceYearly || paddlePriceAppleMonthly || paddlePriceAppleYearly)
+);
+
 const lemonApiKey = process.env.LEMONSQUEEZY_API_KEY?.trim() || '';
 const lemonStoreId = process.env.LEMONSQUEEZY_STORE_ID?.trim() || '';
 const lemonVariantMonthly = process.env.LEMONSQUEEZY_VARIANT_ID_MONTHLY?.trim() || '';
 const lemonVariantYearly = process.env.LEMONSQUEEZY_VARIANT_ID_YEARLY?.trim() || '';
+const lemonVariantAppleMonthly = process.env.LEMONSQUEEZY_VARIANT_ID_APPLE_MONTHLY?.trim() || '';
+const lemonVariantAppleYearly = process.env.LEMONSQUEEZY_VARIANT_ID_APPLE_YEARLY?.trim() || '';
 const lemonWebhookSecret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET?.trim() || '';
 const lemonConfigured = Boolean(
-  lemonApiKey && lemonStoreId && (lemonVariantMonthly || lemonVariantYearly)
+  lemonApiKey &&
+    lemonStoreId &&
+    (lemonVariantMonthly || lemonVariantYearly || lemonVariantAppleMonthly || lemonVariantAppleYearly)
 );
 
 const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim() || '';
 const stripeWebhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim() || '';
 const stripe = stripeSecretKey ? new Stripe(stripeSecretKey) : null;
 
-const activePaymentProvider: PaymentProvider = lemonConfigured
-  ? 'lemonsqueezy'
-  : stripe
-    ? 'stripe'
-    : 'none';
+const configuredProviders: ConfiguredPaymentProviders = {
+  safepay: safepayConfigured,
+  paddle: paddleConfigured,
+  lemonsqueezy: lemonConfigured,
+  stripe: Boolean(stripe),
+};
+
+const activePaymentProvider: PaymentProvider = paddleConfigured
+  ? 'paddle'
+  : safepayConfigured
+    ? 'safepay'
+    : lemonConfigured
+      ? 'lemonsqueezy'
+      : stripe
+        ? 'stripe'
+        : 'none';
 
 // Process-scoped HMAC key fallback when OREE_LICENSE_SIGNING_SECRET is unset
 const LICENSE_SECRET =
@@ -167,6 +210,22 @@ async function verifyBearerUser(req: Request): Promise<VerifiedCaller | null> {
   } catch {
     return null;
   }
+}
+
+function detectRequestCountry(req: Request): string {
+  const candidates = [
+    req.headers['cf-ipcountry'],
+    req.headers['x-vercel-ip-country'],
+    req.headers['x-country-code'],
+    req.headers['cloudfront-viewer-country'],
+    req.headers['x-appengine-country'],
+  ];
+  for (const raw of candidates) {
+    const val = Array.isArray(raw) ? raw[0] : raw;
+    const code = normalizeCountryCode(val);
+    if (code) return code;
+  }
+  return '';
 }
 
 function resolveTrustedOrigin(req: Request): string {
@@ -301,6 +360,108 @@ async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
 
+  // Safepay webhook (Pakistan PKR payments: JazzCash, Easypaisa, Raast, local cards)
+  app.post(
+    '/api/webhooks/safepay',
+    express.raw({ type: 'application/json' }),
+    (req: Request, res: Response) => {
+      if (!safepayWebhookSecret) {
+        res.status(503).json({ error: 'Safepay webhooks are not configured.' });
+        return;
+      }
+      const sigHeader = req.headers['x-sfpy-signature'];
+      const sigStr = typeof sigHeader === 'string' ? sigHeader : undefined;
+      if (!verifySafepaySignature(req.body as Buffer, sigStr, safepayWebhookSecret)) {
+        res.status(400).json({ error: 'Invalid Safepay signature.' });
+        return;
+      }
+      try {
+        const payload = JSON.parse((req.body as Buffer).toString('utf8')) as {
+          type?: string;
+          data?: {
+            tracker?: string;
+            metadata?: { uid?: string; plan?: string; email?: string };
+          };
+        };
+        const uid = String(payload.data?.metadata?.uid || '').trim();
+        const cycle = payload.data?.metadata?.plan === 'yearly' ? 'yearly' : 'monthly';
+        const email = String(payload.data?.metadata?.email || '').trim();
+        if (uid && (payload.type === 'payment.succeeded' || payload.type === 'subscription.active')) {
+          const durationDays = cycle === 'yearly' ? 365 : 30;
+          verifiedSubscriptions.set(uid, {
+            uid,
+            email,
+            plan: 'pro',
+            billingCycle: cycle,
+            status: 'active',
+            expiresAt: new Date(Date.now() + durationDays * 86400 * 1000).toISOString(),
+            licenseKey: buildLicenseKey(uid, cycle),
+            providerSubscriptionId: payload.data?.tracker,
+          });
+        }
+      } catch {
+        res.status(400).json({ error: 'Malformed Safepay webhook payload.' });
+        return;
+      }
+      res.json({ received: true });
+    }
+  );
+
+  // Paddle webhook (Global USD Merchant of Record payments)
+  app.post(
+    '/api/webhooks/paddle',
+    express.raw({ type: 'application/json' }),
+    (req: Request, res: Response) => {
+      if (!paddleWebhookSecret) {
+        res.status(503).json({ error: 'Paddle webhooks are not configured.' });
+        return;
+      }
+      const sigHeader = req.headers['paddle-signature'];
+      const sigStr = typeof sigHeader === 'string' ? sigHeader : undefined;
+      if (!verifyPaddleSignature(req.body as Buffer, sigStr, paddleWebhookSecret)) {
+        res.status(400).json({ error: 'Invalid Paddle signature.' });
+        return;
+      }
+      try {
+        const payload = JSON.parse((req.body as Buffer).toString('utf8')) as {
+          event_type?: string;
+          data?: {
+            id?: string;
+            custom_data?: { uid?: string; plan?: string; email?: string };
+          };
+        };
+        const eventType = payload.event_type || '';
+        const uid = String(payload.data?.custom_data?.uid || '').trim();
+        const cycle = payload.data?.custom_data?.plan === 'yearly' ? 'yearly' : 'monthly';
+        const email = String(payload.data?.custom_data?.email || '').trim();
+        if (
+          uid &&
+          (eventType === 'transaction.completed' ||
+            eventType === 'subscription.activated' ||
+            eventType === 'subscription.created')
+        ) {
+          const durationDays = cycle === 'yearly' ? 365 : 30;
+          verifiedSubscriptions.set(uid, {
+            uid,
+            email,
+            plan: 'pro',
+            billingCycle: cycle,
+            status: 'active',
+            expiresAt: new Date(Date.now() + durationDays * 86400 * 1000).toISOString(),
+            licenseKey: buildLicenseKey(uid, cycle),
+            providerSubscriptionId: payload.data?.id,
+          });
+        } else if (uid && eventType === 'subscription.canceled') {
+          verifiedSubscriptions.delete(uid);
+        }
+      } catch {
+        res.status(400).json({ error: 'Malformed Paddle webhook payload.' });
+        return;
+      }
+      res.json({ received: true });
+    }
+  );
+
   // Lemon Squeezy webhook requires raw body BEFORE express.json()
   app.post(
     '/api/webhooks/lemonsqueezy',
@@ -413,6 +574,19 @@ async function startServer() {
       paymentProvider: activePaymentProvider,
       paymentConfigured: activePaymentProvider !== 'none',
       stripeConfigured: Boolean(stripe),
+      providersConfigured: configuredProviders,
+    });
+  });
+
+  app.get('/api/geo', (req: Request, res: Response) => {
+    const queryCode = normalizeCountryCode(req.query.country);
+    const detected = queryCode || detectRequestCountry(req);
+    const route = selectPaymentRoute(detected || 'US', configuredProviders);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      detectedCountry: detected || null,
+      ...route,
+      providersConfigured: configuredProviders,
     });
   });
 
@@ -484,13 +658,138 @@ async function startServer() {
     }
 
     const plan = req.body?.plan === 'yearly' ? 'yearly' : 'monthly';
+    const platform = normalizeProPlatform(req.body?.platform);
+    const requestedCountry = normalizeCountryCode(req.body?.countryCode) || detectRequestCountry(req) || 'US';
+    const route = selectPaymentRoute(requestedCountry, configuredProviders);
+    const quote = getProPricing(platform, plan, route.currency);
     const origin = resolveTrustedOrigin(req);
 
-    if (lemonConfigured) {
+    // 1. Pakistan (PK) -> Safepay PKR checkout (JazzCash, Easypaisa, Raast, Pakistani Cards)
+    if (route.activeProvider === 'safepay' && safepayConfigured) {
+      const apiBase =
+        safepayEnv === 'sandbox' ? 'https://sandbox.api.getsafepay.com' : 'https://api.getsafepay.com';
+      const checkoutBase =
+        safepayEnv === 'sandbox' ? 'https://sandbox.api.getsafepay.com' : 'https://getsafepay.com';
+      try {
+        const initRes = await fetch(`${apiBase}/order/v1/init`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client: safepayApiKey,
+            amount: quote.pkrAmount,
+            currency: 'PKR',
+            environment: safepayEnv,
+          }),
+          signal: AbortSignal.timeout(6000),
+        });
+        const initJson = (await initRes.json()) as { data?: { token?: string } };
+        const tracker = initJson.data?.token;
+        if (!initRes.ok || !tracker) {
+          res.status(502).json({ error: 'Unable to initialize Safepay checkout.' });
+          return;
+        }
+        const redirectUrl = `${checkoutBase}/checkout/pay?env=${safepayEnv}&beacon=${encodeURIComponent(
+          tracker
+        )}&source=custom&redirect_url=${encodeURIComponent(
+          `${origin}/?checkout=success&provider=safepay#pro`
+        )}&cancel_url=${encodeURIComponent(`${origin}/?checkout=cancel#pro`)}`;
+
+        res.json({
+          configured: true,
+          paymentProvider: 'safepay',
+          currency: 'PKR',
+          sessionId: tracker,
+          url: redirectUrl,
+        });
+        return;
+      } catch {
+        res.status(502).json({ error: 'Unable to reach Safepay checkout.' });
+        return;
+      }
+    }
+
+    // 2. Global (non-PK) -> Paddle USD Merchant of Record checkout
+    if (route.activeProvider === 'paddle' && paddleConfigured) {
+      const priceId =
+        platform === 'apple'
+          ? plan === 'yearly'
+            ? paddlePriceAppleYearly || paddlePriceAppleMonthly
+            : paddlePriceAppleMonthly || paddlePriceAppleYearly
+          : plan === 'yearly'
+            ? paddlePriceYearly || paddlePriceMonthly
+            : paddlePriceMonthly || paddlePriceYearly;
+
+      if (!priceId) {
+        res.json({
+          configured: false,
+          paymentProvider: 'paddle',
+          currency: 'USD',
+          message: `Online ${quote.platformLabel} Paddle checkout (${quote.priceLabel}${quote.shortSuffix}) is being finalized.`,
+        });
+        return;
+      }
+
+      const paddleBase =
+        paddleEnv === 'sandbox' ? 'https://sandbox-api.paddle.com' : 'https://api.paddle.com';
+      try {
+        const paddleRes = await fetch(`${paddleBase}/transactions`, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${paddleApiKey}`,
+          },
+          body: JSON.stringify({
+            items: [{ price_id: priceId, quantity: 1 }],
+            custom_data: {
+              uid: caller.uid,
+              email: caller.email || '',
+              plan,
+              platform,
+            },
+          }),
+          signal: AbortSignal.timeout(6000),
+        });
+        const paddleJson = (await paddleRes.json()) as {
+          data?: { id?: string; checkout?: { url?: string } };
+        };
+        const checkoutUrl = paddleJson.data?.checkout?.url;
+        if (!paddleRes.ok || !checkoutUrl) {
+          res.status(502).json({ error: 'Unable to create Paddle checkout session.' });
+          return;
+        }
+        res.json({
+          configured: true,
+          paymentProvider: 'paddle',
+          currency: 'USD',
+          sessionId: paddleJson.data?.id || 'paddle-checkout',
+          url: checkoutUrl,
+        });
+        return;
+      } catch {
+        res.status(502).json({ error: 'Unable to reach Paddle checkout.' });
+        return;
+      }
+    }
+
+    if (route.activeProvider === 'lemonsqueezy' && lemonConfigured) {
       const variantId =
-        plan === 'yearly'
-          ? lemonVariantYearly || lemonVariantMonthly
-          : lemonVariantMonthly || lemonVariantYearly;
+        platform === 'apple'
+          ? plan === 'yearly'
+            ? lemonVariantAppleYearly || lemonVariantAppleMonthly
+            : lemonVariantAppleMonthly || lemonVariantAppleYearly
+          : plan === 'yearly'
+            ? lemonVariantYearly || lemonVariantMonthly
+            : lemonVariantMonthly || lemonVariantYearly;
+
+      if (!variantId) {
+        res.json({
+          configured: false,
+          paymentProvider: 'lemonsqueezy',
+          message: `Online ${quote.platformLabel} checkout (${quote.priceLabel}${quote.shortSuffix}) is being finalized.`,
+        });
+        return;
+      }
 
       try {
         const lemonRes = await fetch('https://api.lemonsqueezy.com/v1/checkouts', {
@@ -512,6 +811,7 @@ async function startServer() {
                   custom: {
                     uid: caller.uid,
                     plan,
+                    platform,
                   },
                 },
               },
@@ -554,18 +854,26 @@ async function startServer() {
       res.json({
         configured: false,
         paymentProvider: 'none',
+        recommendedProvider: route.preferredProvider,
+        currency: route.currency,
         stripeConfigured: false,
         message:
-          'Payments are not configured yet. Add LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID, and your $1/$10 Variant IDs in Secrets to receive global card payouts directly to your Pakistani bank or Payoneer.',
+          route.region === 'PK'
+            ? `Pakistan checkout via Safepay (${quote.priceLabel}${quote.shortSuffix} · JazzCash, Easypaisa, Raast & Cards) is being finalized. Free browser downloads remain live today.`
+            : `Global checkout via Paddle (${quote.priceLabel}${quote.shortSuffix} · Visa, Mastercard, Apple Pay & Google Pay) is being finalized. Free browser downloads remain live today.`,
       });
       return;
     }
 
     try {
       const configuredPriceId =
-        plan === 'yearly'
-          ? process.env.STRIPE_PRICE_ID_YEARLY?.trim()
-          : process.env.STRIPE_PRICE_ID_MONTHLY?.trim();
+        platform === 'apple'
+          ? plan === 'yearly'
+            ? process.env.STRIPE_PRICE_ID_APPLE_YEARLY?.trim()
+            : process.env.STRIPE_PRICE_ID_APPLE_MONTHLY?.trim()
+          : plan === 'yearly'
+            ? process.env.STRIPE_PRICE_ID_YEARLY?.trim()
+            : process.env.STRIPE_PRICE_ID_MONTHLY?.trim();
 
       const lineItem: Stripe.Checkout.SessionCreateParams.LineItem = configuredPriceId
         ? { price: configuredPriceId, quantity: 1 }
@@ -573,11 +881,10 @@ async function startServer() {
             price_data: {
               currency: 'usd',
               product_data: {
-                name: plan === 'yearly' ? 'Oree Browser Pro (Annual)' : 'Oree Browser Pro (Monthly)',
-                description:
-                  'Performance Unlocker, 120Hz Engine Boost, Cloud Spaces Sync, Custom Ad & Script Filters & Premium Functions',
+                name: quote.productTitle,
+                description: quote.description,
               },
-              unit_amount: plan === 'yearly' ? 1000 : 100,
+              unit_amount: quote.unitAmountCents,
               recurring: {
                 interval: plan === 'yearly' ? 'year' : 'month',
               },
@@ -592,6 +899,7 @@ async function startServer() {
         metadata: {
           uid: caller.uid,
           plan,
+          platform,
         },
         line_items: [lineItem],
         success_url: `${origin}/?checkout=success&session_id={CHECKOUT_SESSION_ID}#pro`,

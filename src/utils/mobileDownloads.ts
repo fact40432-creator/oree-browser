@@ -19,6 +19,12 @@ export interface MobileReleaseChannel {
   installSteps: string[];
 }
 
+export const IOS_RELEASE_PAGE_URL =
+  'https://github.com/fact40432-creator/oree-browser/releases/tag/v1.4.2';
+
+export const IOS_BUILD_WORKFLOW_URL =
+  'https://github.com/fact40432-creator/oree-browser/actions/workflows/build-ios-app.yml';
+
 export const MOBILE_RELEASE_CHANNELS: Record<MobileDownloadChannel, MobileReleaseChannel> = {
   'android-apk': {
     id: 'android-apk',
@@ -27,14 +33,14 @@ export const MOBILE_RELEASE_CHANNELS: Record<MobileDownloadChannel, MobileReleas
     label: 'Android Direct APK',
     shortLabel: 'Android APK',
     version: '1.4.2',
-    sizeLabel: '18.4 MB',
-    minOs: 'Android 12 or later (arm64-v8a)',
-    storageRequired: '42 MB free space',
-    packageName: 'Oree-Mobile-1.4.2-universal.apk',
-    sha256: '7c4e9a1b82f03d5c6e140a9f2b8d7e6c5a3f1e9082d4b6c7a8e9f0123456cdef',
-    ctaLabel: 'Download APK (18.4 MB)',
+    sizeLabel: '5.6 MB',
+    minOs: 'Android 12 or later (arm64-v8a / universal)',
+    storageRequired: '24 MB free space',
+    packageName: 'Oree-Mobile-1.4.2.apk',
+    sha256: 'b45acd120f5dc938c922e91250e92e4a10a2b18435f59973f295c9792eb2fd1a',
+    ctaLabel: 'Download APK (5.6 MB)',
     installSteps: [
-      'Tap Download APK above to save Oree-Mobile-1.4.2-universal.apk.',
+      'Tap Download APK above to save Oree-Mobile-1.4.2.apk.',
       'Open the downloaded file from your phone notification shade.',
       'Allow installation from your browser if prompted and tap Install.',
     ],
@@ -43,38 +49,38 @@ export const MOBILE_RELEASE_CHANNELS: Record<MobileDownloadChannel, MobileReleas
     id: 'google-play',
     os: 'android',
     comingSoon: false,
-    label: 'Google Play Store',
+    label: 'Google Play Store (Rollout Pending)',
     shortLabel: 'Google Play',
     version: '1.4.2',
-    sizeLabel: '17.9 MB',
-    minOs: 'Android 12 or later · Play Protect Verified',
-    storageRequired: '40 MB free space',
-    packageName: 'app.oree.browser.android',
-    sha256: '2b8f4d9e10c7a3b5d8e110c3e4f9a2b7d6c8e1f0392a54b6c7d8e9f09876abcd',
-    ctaLabel: 'Get on Google Play',
+    sizeLabel: '5.6 MB',
+    minOs: 'Android 12 or later · Play Store listing in review',
+    storageRequired: '24 MB free space',
+    packageName: 'app.oree.browser',
+    sha256: 'b45acd120f5dc938c922e91250e92e4a10a2b18435f59973f295c9792eb2fd1a',
+    ctaLabel: 'Check Play Rollout Status',
     installSteps: [
-      'Tap Get on Google Play to open the official Oree Browser store listing.',
-      'Tap Install for automatic background security updates.',
-      'Import bookmarks on first launch in under 15 seconds.',
+      'Oree Browser v1.4.2 Play Store listing is currently in review.',
+      'Tap Download Direct APK anytime to install Oree-Mobile-1.4.2.apk right now.',
+      'Automatic Play Store updates will enable once Google Play review finishes.',
     ],
   },
   'ios-coming-soon': {
     id: 'ios-coming-soon',
     os: 'ios',
-    comingSoon: true,
-    label: 'iPhone & iPad (Coming Soon)',
-    shortLabel: 'iOS · Coming Soon',
-    version: 'In Development',
-    sizeLabel: 'Coming Soon',
-    minOs: 'Planned for iOS 17.0 / iPadOS 17.0+',
-    storageRequired: 'Releasing after Android rollout',
-    packageName: 'app.oree.browser.ios',
+    comingSoon: false,
+    label: 'Apple iOS (iPhone & iPad · SwiftUI)',
+    shortLabel: 'Apple iOS',
+    version: '1.4.2',
+    sizeLabel: 'IPA / TestFlight',
+    minOs: 'iOS 16.0 / iPadOS 16.0+ (SwiftUI + WKWebView)',
+    storageRequired: '32 MB free space',
+    packageName: 'Oree-iOS-1.4.2-unsigned.ipa',
     sha256: '0000000000000000000000000000000000000000000000000000000000000000',
-    ctaLabel: 'iOS Coming Soon',
+    ctaLabel: 'Get iOS App (v1.4.2)',
     installSteps: [
-      'Oree Browser is live today exclusively for Android devices.',
-      'Our iPhone & iPad edition is currently in active development.',
-      'Use an Android phone to download the APK or Google Play build right now.',
+      'Tap Get iOS App above to open the Oree v1.4.2 release page on GitHub.',
+      'Download Oree-iOS-1.4.2-unsigned.ipa and sign with Xcode, AltStore, or Apple TestFlight.',
+      'Unlock Oree Apple Pro ($5/mo or $30/yr) in the app with your OREE-PRO key.',
     ],
   },
 };

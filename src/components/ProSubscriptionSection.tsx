@@ -2,14 +2,32 @@ import { Check, Copy, CreditCard, ExternalLink, KeyRound, ShieldCheck } from 'lu
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
 import type { SubscriptionStatusState } from '../hooks/useOreeAccount';
+import {
+  selectPaymentRoute,
+  type PaymentRegion,
+} from '../utils/paymentRouting';
+import {
+  getProPricing,
+  type ProBillingCycle,
+  type ProPlatform,
+} from '../utils/proPricing';
 
 interface ProSubscriptionSectionProps {
   user: User | null;
   authBusy: boolean;
+  platform: ProPlatform;
+  onSelectPlatform: (platform: ProPlatform) => void;
+  region: PaymentRegion;
+  onSelectRegion: (region: PaymentRegion) => void;
+  detectedCountryLabel?: string;
   subscription: SubscriptionStatusState;
   subscriptionLoading: boolean;
   onSignIn: () => Promise<void>;
-  onStartCheckout: (plan: 'monthly' | 'yearly') => Promise<{
+  onStartCheckout: (
+    plan: ProBillingCycle,
+    platform: ProPlatform,
+    countryCode: string
+  ) => Promise<{
     configured: boolean;
     checkoutUrl?: string;
     message?: string;
@@ -19,25 +37,45 @@ interface ProSubscriptionSectionProps {
 export function ProSubscriptionSection({
   user,
   authBusy,
+  platform,
+  onSelectPlatform,
+  region,
+  onSelectRegion,
+  detectedCountryLabel,
   subscription,
   subscriptionLoading,
   onSignIn,
   onStartCheckout,
 }: ProSubscriptionSectionProps) {
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [billingCycle, setBillingCycle] = useState<ProBillingCycle>('monthly');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutLink, setCheckoutLink] = useState<string | null>(null);
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState(false);
 
   const isProActive = subscription.plan === 'pro' && subscription.status === 'active';
+  const isPK = region === 'PK';
+  const currency = isPK ? 'PKR' : 'USD';
+  const countryCode = isPK ? 'PK' : 'US';
+  const activeQuote = getProPricing(platform, billingCycle, currency);
+  const androidMonthly = getProPricing('android', 'monthly', currency);
+  const androidYearly = getProPricing('android', 'yearly', currency);
+  const appleMonthly = getProPricing('apple', 'monthly', currency);
+  const appleYearly = getProPricing('apple', 'yearly', currency);
+  const paymentRoute = selectPaymentRoute(countryCode, {
+    safepay: true,
+    paddle: true,
+    lemonsqueezy: false,
+    stripe: false,
+  });
+  const isApple = platform === 'apple';
 
   async function handleCheckoutClick() {
     setCheckoutBusy(true);
     setSetupMessage(null);
     setCheckoutLink(null);
     try {
-      const result = await onStartCheckout(billingCycle);
+      const result = await onStartCheckout(billingCycle, platform, countryCode);
       if (result.configured && result.checkoutUrl) {
         setCheckoutLink(result.checkoutUrl);
       } else if (result.message) {
@@ -65,46 +103,148 @@ export function ProSubscriptionSection({
       className="border-t border-[#DDE2D5] bg-[#F6F7F2] py-16 sm:py-20 dark:border-[#242A1E] dark:bg-[#0B0D09]"
     >
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
-        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
           <div>
-              <p className="text-xs font-medium tracking-wide text-[#525A49] dark:text-[#98A18D]">
+            <p className="text-xs font-medium tracking-wide text-[#525A49] dark:text-[#98A18D]">
               Account &amp; Pro Unlocker
             </p>
             <h2 className="font-display mt-2 text-2xl font-semibold tracking-tight text-[#11140E] [text-wrap:balance] sm:text-4xl dark:text-[#F2F5EC]">
               Free to browse. Unlock Pro performance &amp; cloud sync.
             </h2>
+            <p className="mt-2 text-xs text-[#525A49] dark:text-[#98A18D]">
+              Android: {androidMonthly.priceLabel}/mo or {androidYearly.priceLabel}/yr · Apple iOS:{' '}
+              {appleMonthly.priceLabel}/mo or {appleYearly.priceLabel}/yr
+            </p>
+            <p className="mt-1 text-xs text-[#42493A] dark:text-[#B4BCA9]">
+              Checkout via <span className="font-medium text-[#11140E] dark:text-[#AAFF00]">{paymentRoute.gatewayName}</span>
+              {detectedCountryLabel ? ` (${detectedCountryLabel})` : ''} · {paymentRoute.methodsLabel}
+            </p>
           </div>
 
-          {/* Billing Cycle Toggle */}
-          <div
-            role="group"
-            aria-label="Choose Pro billing cycle"
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#D3D9CA] bg-[#E1E6D9] p-1 dark:border-[#293022] dark:bg-[#171B14]"
-          >
-            <button
-              type="button"
-              onClick={() => setBillingCycle('monthly')}
-              aria-pressed={billingCycle === 'monthly'}
-              className={`min-h-[40px] shrink-0 rounded-lg px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                billingCycle === 'monthly'
-                  ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
-                  : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
-              }`}
+          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:items-start lg:items-end">
+            {/* Country / Gateway Toggle: Pakistan (Safepay PKR) vs Global (Paddle USD) */}
+            <div
+              role="group"
+              aria-label="Choose billing country and payment gateway"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-xl border border-[#D3D9CA] bg-[#E1E6D9] p-1 sm:inline-flex sm:w-auto dark:border-[#293022] dark:bg-[#171B14]"
             >
-              Monthly ($1)
-            </button>
-            <button
-              type="button"
-              onClick={() => setBillingCycle('yearly')}
-              aria-pressed={billingCycle === 'yearly'}
-              className={`min-h-[40px] shrink-0 rounded-lg px-3.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                billingCycle === 'yearly'
-                  ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
-                  : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
-              }`}
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectRegion('PK');
+                  setCheckoutLink(null);
+                  setSetupMessage(null);
+                }}
+                aria-pressed={isPK}
+                className={`min-h-[40px] rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 ${
+                  isPK
+                    ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
+                    : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
+                }`}
+              >
+                Pakistan (PKR)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectRegion('GLOBAL');
+                  setCheckoutLink(null);
+                  setSetupMessage(null);
+                }}
+                aria-pressed={!isPK}
+                className={`min-h-[40px] rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 ${
+                  !isPK
+                    ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
+                    : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
+                }`}
+              >
+                Global (USD)
+              </button>
+            </div>
+
+            {/* Platform Toggle: Android vs Apple iOS */}
+            <div
+              role="group"
+              aria-label="Choose Pro device platform"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-xl border border-[#D3D9CA] bg-[#E1E6D9] p-1 sm:inline-flex sm:w-auto dark:border-[#293022] dark:bg-[#171B14]"
             >
-              Yearly ($10 · Save $2)
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPlatform('android');
+                  setCheckoutLink(null);
+                  setSetupMessage(null);
+                }}
+                aria-pressed={platform === 'android'}
+                className={`min-h-[40px] rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 ${
+                  platform === 'android'
+                    ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
+                    : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
+                }`}
+              >
+                Android
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPlatform('apple');
+                  setCheckoutLink(null);
+                  setSetupMessage(null);
+                }}
+                aria-pressed={platform === 'apple'}
+                className={`min-h-[40px] rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 ${
+                  platform === 'apple'
+                    ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
+                    : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
+                }`}
+              >
+                Apple iOS
+              </button>
+            </div>
+
+            {/* Billing Cycle Toggle */}
+            <div
+              role="group"
+              aria-label="Choose Pro billing cycle"
+              className="grid w-full grid-cols-2 items-center gap-1 rounded-xl border border-[#D3D9CA] bg-[#E1E6D9] p-1 sm:inline-flex sm:w-auto dark:border-[#293022] dark:bg-[#171B14]"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setBillingCycle('monthly');
+                  setCheckoutLink(null);
+                }}
+                aria-pressed={billingCycle === 'monthly'}
+                className={`min-h-[40px] rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 ${
+                  billingCycle === 'monthly'
+                    ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
+                    : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
+                }`}
+              >
+                {activeQuote.monthlyLabel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBillingCycle('yearly');
+                  setCheckoutLink(null);
+                }}
+                aria-pressed={billingCycle === 'yearly'}
+                className={`min-h-[40px] rounded-lg px-2.5 text-xs font-medium whitespace-nowrap transition-colors sm:px-3.5 ${
+                  billingCycle === 'yearly'
+                    ? 'bg-white text-[#11140E] shadow-xs dark:bg-[#AAFF00] dark:text-[#0B0D09]'
+                    : 'text-[#525A49] hover:text-[#11140E] dark:text-[#98A18D] dark:hover:text-[#F2F5EC]'
+                }`}
+              >
+                <span>
+                  Yearly ({(isApple ? appleYearly : androidYearly).priceLabel})
+                </span>
+                <span className="hidden sm:inline">
+                  {' '}
+                  · {activeQuote.savingsBadge}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -117,7 +257,7 @@ export function ProSubscriptionSection({
                   Oree Standard
                 </h3>
                 <span className="font-mono text-2xl font-semibold text-[#11140E] tabular-nums dark:text-[#F2F5EC]">
-                  $0
+                  {isPK ? 'Rs 0' : '$0'}
                 </span>
               </div>
               <p className="mt-1.5 text-xs text-[#525A49] dark:text-[#98A18D]">
@@ -127,7 +267,7 @@ export function ProSubscriptionSection({
               <ul className="mt-6 space-y-3 border-t border-[#DDE2D5] pt-5 text-sm text-[#42493A] dark:border-[#242A1E] dark:text-[#B4BCA9]">
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-[#496E00] dark:text-[#AAFF00]" aria-hidden="true" />
-                  <span>Direct Android APK &amp; Google Play</span>
+                  <span>Android APK, Google Play &amp; Apple iOS</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-[#496E00] dark:text-[#AAFF00]" aria-hidden="true" />
@@ -151,31 +291,39 @@ export function ProSubscriptionSection({
           {/* Pro Tier Card */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#8FD600] bg-[#ECEFE6] p-6 dark:border-[#AAFF00]/60 dark:bg-[#151912]">
             <div>
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline justify-between gap-2">
                 <h3 className="font-display text-lg font-semibold text-[#11140E] dark:text-[#AAFF00]">
-                  Oree Pro
+                  Oree Pro · {activeQuote.platformLabel}
                 </h3>
-                <div className="text-right">
+                <div className="shrink-0 text-right">
                   <span className="font-mono text-2xl font-semibold text-[#11140E] tabular-nums dark:text-[#F2F5EC]">
-                    {billingCycle === 'yearly' ? '$10' : '$1'}
+                    {activeQuote.priceLabel}
                   </span>
                   <span className="ml-1 text-xs text-[#525A49] dark:text-[#98A18D]">
-                    /{billingCycle === 'yearly' ? 'year' : 'month'}
+                    {activeQuote.periodLabel}
                   </span>
                 </div>
               </div>
               <p className="mt-1.5 text-xs text-[#42493A] dark:text-[#B4BCA9]">
-                Unlocks Oree Pro performance engine, encrypted sync, and all premium browser functions.
+                {activeQuote.description}
               </p>
 
               <ul className="mt-6 space-y-3 border-t border-[#D3D9CA] pt-5 text-sm text-[#11140E] dark:border-[#242A1E] dark:text-[#D5DDD0]">
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-[#496E00] dark:text-[#AAFF00]" aria-hidden="true" />
-                  <span>Performance Unlocker: 120Hz turbo &amp; instant tab preload</span>
+                  <span>
+                    {isApple
+                      ? '120Hz WebKit ProMotion engine & instant tab preload'
+                      : 'Performance Unlocker: 120Hz turbo & instant tab preload'}
+                  </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-[#496E00] dark:text-[#AAFF00]" aria-hidden="true" />
-                  <span>Encrypted Spaces &amp; bookmark sync across Android phones</span>
+                  <span>
+                    {isApple
+                      ? 'Encrypted Spaces sync across iPhone, iPad & Android'
+                      : 'Encrypted Spaces & bookmark sync across Android phones'}
+                  </span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-[#496E00] dark:text-[#AAFF00]" aria-hidden="true" />
@@ -183,7 +331,11 @@ export function ProSubscriptionSection({
                 </li>
                 <li className="flex items-center gap-2.5">
                   <Check className="h-4 w-4 shrink-0 text-[#496E00] dark:text-[#AAFF00]" aria-hidden="true" />
-                  <span>Priority Pro APK builds &amp; biometric Space lock</span>
+                  <span>
+                    {isApple
+                      ? 'Priority TestFlight iOS builds & Files video saver'
+                      : 'Priority Pro APK builds & biometric Space lock'}
+                  </span>
                 </li>
               </ul>
 
@@ -233,7 +385,11 @@ export function ProSubscriptionSection({
                   className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#8FD600] bg-[#AAFF00] px-5 text-sm font-semibold text-[#0B0D09] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-transparent"
                 >
                   <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                  <span>{authBusy ? 'Signing in...' : 'Sign in with Google to Subscribe'}</span>
+                  <span>
+                    {authBusy
+                      ? 'Signing in...'
+                      : `Sign in to Subscribe (${activeQuote.priceLabel}${activeQuote.shortSuffix})`}
+                  </span>
                 </button>
               ) : isProActive ? (
                 <div className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#8FD600] bg-[#AAFF00]/20 px-4 text-xs font-semibold text-[#11140E] dark:text-[#AAFF00]">
@@ -261,7 +417,7 @@ export function ProSubscriptionSection({
                   <span>
                     {checkoutBusy
                       ? 'Preparing checkout...'
-                      : `Unlock Oree Pro (${billingCycle === 'yearly' ? '$10/yr' : '$1/mo'})`}
+                      : `Unlock ${activeQuote.platformLabel} Pro (${activeQuote.priceLabel}${activeQuote.shortSuffix})`}
                   </span>
                 </button>
               )}
