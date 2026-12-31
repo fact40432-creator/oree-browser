@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 if (request == null) {
-                    return super.shouldInterceptRequest(view, request)
+                    return null
                 }
                 val requestUrl = request.url.toString()
                 val host = request.url.host?.lowercase()
