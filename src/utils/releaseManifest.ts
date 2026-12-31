@@ -43,17 +43,18 @@ export interface ReleaseValidationResult {
 
 export const DEFAULT_ANDROID_RELEASE: AndroidReleaseManifest = {
   channelId: 'android-latest',
-  version: '1.4.2',
-  versionCode: 142,
+  version: '1.4.3',
+  versionCode: 143,
   minSupportedVersionCode: 120,
   mandatory: false,
-  apkUrl: 'https://oreebrowser.com/oreee-browser.apk',
+  apkUrl:
+    'https://github.com/fact40432-creator/oree-browser/releases/download/v1.4.3/Oree-Browser.apk',
   sizeLabel: '50.8 MB',
-  packageName: 'oreee-browser.apk',
+  packageName: 'Oree-Browser.apk',
   sha256: 'd5867f4afb4a9794ba4acd28f9f174f444199220a66d65b868a90dc55a01202d',
   changelog:
     'Includes Floating Video Downloader Popup, one-handed bottom thumb bar, Color-Matched Spaces, and #AAFF00 Daylight and Obsidian themes.',
-  updatedAt: '2026-12-31T17:53:50.000Z',
+  updatedAt: '2026-12-31T19:44:00.000Z',
 };
 
 export function isSafeHttpsUrl(rawUrl: string): boolean {

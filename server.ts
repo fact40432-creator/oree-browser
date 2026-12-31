@@ -994,6 +994,12 @@ async function startServer() {
         next();
         return;
       }
+      if (
+        /\.(apk|ipa|aab|zip|gz|json|xml|txt|js|css|map|png|jpg|jpeg|webp|svg|ico)$/i.test(req.path)
+      ) {
+        res.status(404).send('Not found');
+        return;
+      }
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

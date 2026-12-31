@@ -43,7 +43,10 @@ test('checkAndroidUpdateStatus detects optional vs mandatory updates accurately'
   assert.equal(mandatoryUpdate.updateAvailable, true);
   assert.equal(mandatoryUpdate.mandatory, true);
 
-  const upToDate = checkAndroidUpdateStatus(DEFAULT_ANDROID_RELEASE, 142);
+  const upToDate = checkAndroidUpdateStatus(
+    DEFAULT_ANDROID_RELEASE,
+    DEFAULT_ANDROID_RELEASE.versionCode
+  );
   assert.equal(upToDate.updateAvailable, false);
   assert.equal(upToDate.mandatory, false);
 });
