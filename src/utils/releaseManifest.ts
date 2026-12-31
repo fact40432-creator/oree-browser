@@ -47,14 +47,13 @@ export const DEFAULT_ANDROID_RELEASE: AndroidReleaseManifest = {
   versionCode: 142,
   minSupportedVersionCode: 120,
   mandatory: false,
-  apkUrl:
-    'https://github.com/fact40432-creator/oree-browser/releases/download/v1.4.2/Oree-Mobile-1.4.2.apk',
-  sizeLabel: '5.6 MB',
-  packageName: 'Oree-Mobile-1.4.2.apk',
-  sha256: 'b45acd120f5dc938c922e91250e92e4a10a2b18435f59973f295c9792eb2fd1a',
+  apkUrl: 'https://oreebrowser.com/oreee-browser.apk',
+  sizeLabel: '50.8 MB',
+  packageName: 'oreee-browser.apk',
+  sha256: 'd5867f4afb4a9794ba4acd28f9f174f444199220a66d65b868a90dc55a01202d',
   changelog:
     'Includes Floating Video Downloader Popup, one-handed bottom thumb bar, Color-Matched Spaces, and #AAFF00 Daylight and Obsidian themes.',
-  updatedAt: '2026-12-31T12:50:17.000Z',
+  updatedAt: '2026-12-31T17:53:50.000Z',
 };
 
 export function isSafeHttpsUrl(rawUrl: string): boolean {
